@@ -1,0 +1,10 @@
+LOCUCIÓN PARA ELEVENLABS (o Piper)
+===================================
+
+Cómo usarlo: pega SOLO el bloque de abajo en ElevenLabs.
+Idioma: español. Voz: masculina, rápida, de narrador de historias.
+Velocidad 1,05x. Objetivo: 27 a 28 segundos (el video dura 30).
+Exporta en MP3 y guárdalo como public/audio/voz.mp3
+
+
+Esa pequeña válvula en tu bolsa de café no es para olerlo. Es una trampa de una sola dirección. Los granos recién tostados sueltan dióxido de carbono durante días, y sin salida la bolsa se hincharía hasta reventar. Aquí está el truco: una base soldada a la bolsa, un diafragma de silicona y una tapa con rejilla. El gas empuja el diafragma hacia arriba y escapa. Pero cuando el oxígeno intenta entrar, el diafragma se cierra y lo bloquea. Por eso tu café sigue fresco durante semanas.

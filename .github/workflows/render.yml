@@ -1,0 +1,88 @@
+name: render
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'tsconfig.json'
+      - 'remotion.config.ts'
+      - '.github/workflows/render.yml'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Dependencias de Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg libnss3 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
+            libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 || true
+          for p in libatk1.0-0 libatk1.0-0t64 libatk-bridge2.0-0 libcups2 \
+                   libcups2t64 libasound2 libasound2t64; do
+            sudo apt-get install -y --no-install-recommends "$p" || true
+          done
+
+      - run: npm install --no-audit --no-fund
+
+      - name: Voz en español (Piper) ajustada a 27 s
+        run: |
+          set -e
+          pip install --quiet piper-tts
+          BASE=https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/es/es_ES/sharvard/medium
+          curl -fsSL -o voz.onnx "$BASE/es_ES-sharvard-medium.onnx"
+          curl -fsSL -o voz.onnx.json "$BASE/es_ES-sharvard-medium.onnx.json"
+          mkdir -p public/audio/sfx
+          sed -n '/^Esa pequeña válvula/,$p' public/audio/LOCUCION.txt > locucion.txt
+          piper --model voz.onnx --output_file voz.wav < locucion.txt
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 voz.wav)
+          echo "voz cruda: $DUR s"
+          FF=$(python3 -c "print(f'{max(0.5, min(2.0, $DUR/27)):.4f}')")
+          echo "atempo: $FF"
+          ffmpeg -y -v error -i voz.wav -filter:a "atempo=$FF" -ar 44100 public/audio/voz.mp3
+          ffprobe -v error -show_entries format=duration -of csv=p=0 public/audio/voz.mp3
+
+      - name: Ambiente y golpe (silencio si no existen)
+        run: |
+          set -e
+          [ -f public/audio/ambiente.mp3 ] || \
+            ffmpeg -y -v error -f lavfi -i "anoisesrc=color=brown:amplitude=0.5:duration=32" \
+              -af "lowpass=f=240,volume=0.45" -q:a 9 public/audio/ambiente.mp3
+          [ -f public/audio/sfx/golpe.mp3 ] || \
+            ffmpeg -y -v error -f lavfi -i "sine=frequency=68:duration=0.35" \
+              -af "volume=0.8,afade=t=out:st=0.05:d=0.3" -q:a 9 public/audio/sfx/golpe.mp3
+          ls -l public/audio public/audio/sfx
+
+      - name: Tipos (no bloquea, deja el log)
+        continue-on-error: true
+        run: npx tsc --noEmit
+
+      - name: Render
+        run: npx remotion render src/index.ts Valvula out/valvula-cafe.mp4 --concurrency=4 --image-format=jpeg
+
+      - name: Comprobar el MP4
+        run: |
+          ls -lh out
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate:format=duration -of default=nw=1 out/valvula-cafe.mp4
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: valvula-cafe-${{ github.run_number }}
+          path: out/*.mp4
+          if-no-files-found: warn
